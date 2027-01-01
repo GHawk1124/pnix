@@ -1,0 +1,34 @@
+# Local project notes
+/.internal/
+/AGENTS.md
+
+# Launcher, Nix results and test stores
+/.build/
+/.pnix/
+/pnix
+/result
+/result-*
+/.direnv/
+
+# Exported images and interrupted writes
+/*.tar
+/*.tar.gz
+/*.tar.xz
+/*.tar.zst
+/*.sif
+.pnix-export-*
+*.pnix-[0-9]*
+
+# Local environment and credentials
+/.envrc
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# Compiler, Python and test output
+*.o
+__pycache__/
+*.py[co]
+*.log
