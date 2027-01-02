@@ -12,6 +12,38 @@ nix develop -c ./test.sh
 The executable is `result/bin/pnix`. The development shell selects the
 launcher built from the current source, even if a local `./pnix` is older.
 
+## Linux CI and releases
+
+[Linux CI](../.github/workflows/ci.yml) runs on pull requests to `main`,
+pushes to `main` and manual runs. It builds for x86-64 Linux with the locked
+inputs, runs the flake checks and tests a standalone copy of the executable
+with the full offline suite. On GitHub's Ubuntu VM, the test step temporarily
+allows unprivileged user namespaces if AppArmor restricts them. A manual run
+can exercise these checks without creating a release.
+
+**Before tagging**, review the licenses, notices and corresponding source
+for the bundled software. The release jobs pass the binary and checksum
+through a one-day [Actions artifact](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts).
+Signed-in readers can download that artifact while the release is a draft.
+
+Choose a tested commit on `main` and push a new tag of the form
+`vMAJOR.MINOR.PATCH`, for example `v0.1.0`. The
+[release workflow](../.github/workflows/release.yml) checks that the commit
+is in the history of `main` and repeats Linux CI at that tag. A separate job
+verifies the checksum and checks that the tag still points to the tested
+commit before creating a draft GitHub Release with two assets.
+
+Download both assets into an empty directory and check the draft there.
+
+```sh
+sha256sum --check SHA256SUMS
+chmod +x pnix-linux-x86_64
+./pnix-linux-x86_64 eval --offline --expr '6*7'
+```
+
+Expect `42`. Review the release notes and assets, then publish the draft
+manually.
+
 ## What the checks cover
 
 `nix flake check` runs a version check, evaluates `6*7` offline, tests

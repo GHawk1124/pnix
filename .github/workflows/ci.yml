@@ -1,0 +1,72 @@
+name: Linux CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      release:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Require a tagged commit from main
+        if: inputs.release
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor HEAD refs/remotes/origin/main || {
+            echo "::error::The tagged commit is outside main's history."
+            exit 1
+          }
+
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          enable_kvm: false
+
+      - name: Build the locked package and run flake checks
+        run: |
+          nix build --no-update-lock-file --print-build-logs
+          nix flake check --no-update-lock-file --print-build-logs
+
+      - name: Test the standalone executable in all three runtimes
+        shell: bash
+        run: |
+          bin="$RUNNER_TEMP/dist/pnix-linux-x86_64"
+          install -Dm755 result/bin/pnix "$bin"
+
+          # Ubuntu can restrict nested user namespaces on the disposable VM.
+          restriction=kernel.apparmor_restrict_unprivileged_userns
+          if [[ $RUNNER_ENVIRONMENT == github-hosted && $(sysctl -n "$restriction" 2>/dev/null) == 1 ]]; then
+            sudo sysctl -w "$restriction=0"
+            trap 'sudo sysctl -w "$restriction=1"' EXIT
+          fi
+          nix develop --no-update-lock-file -c env PNIX_TEST_BIN="$bin" ./test.sh
+          cmp result/bin/pnix "$bin"
+          cd "$RUNNER_TEMP/dist" || exit 1
+          sha256sum pnix-linux-x86_64 | tee SHA256SUMS
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.release
+        with:
+          name: pnix-linux-x86_64
+          path: |
+            ${{ runner.temp }}/dist/pnix-linux-x86_64
+            ${{ runner.temp }}/dist/SHA256SUMS
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
